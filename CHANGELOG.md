@@ -3,6 +3,18 @@
 Todas as mudanças relevantes do site e da extensão. O número de versão é o mesmo
 para os dois (`package.json` e `extension/*/manifest.json`).
 
+## [Não lançado]
+
+### Manutenção
+- Capturas de tela em `docs/` recomprimidas sem perda com oxipng: de 3,4 MB
+  para 2,4 MB (−31%), com os pixels idênticos aos originais. Substitui a PR
+  do ImgBot, que tinha ficado desatualizada depois da 1.8.1.
+- Os ícones ficaram como estão: o `make-icons.cjs` já gera a menor versão sem
+  paleta, e a regeneração no `build:ext` desfaria qualquer compressão manual.
+
+### Removido
+- `docs/COMMIT_MESSAGE.md`, rascunho da mensagem do primeiro commit.
+
 ## [1.8.1] — 2026-11-04
 
 ### Extensão (visual)
