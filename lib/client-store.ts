@@ -1,4 +1,5 @@
-import type { CoffeeEntry, CupEntry, EntriesResponse, Rating } from "./types";
+import type { CoffeeEntry, CupEntry, EntriesResponse, Rating, RevisionResponse } from "./types";
+import { announceLocalChange } from "./live";
 
 export type ClientMode = "shared" | "local";
 
@@ -111,11 +112,17 @@ export function clearLocalEntries(): void {
 
 /* --------------------------- servidor / offline --------------------------- */
 
-type Snapshot = { mode: ClientMode; entries: CoffeeEntry[]; cups: CupEntry[] };
+type Snapshot = {
+  mode: ClientMode;
+  entries: CoffeeEntry[];
+  cups: CupEntry[];
+  /** revisão do servidor no momento da leitura (null no modo local) */
+  rev: number | null;
+};
 
 function localSnapshot(): Snapshot {
   cachedMode = "local";
-  return { mode: "local", entries: readLocal(), cups: readLocalCups() };
+  return { mode: "local", entries: readLocal(), cups: readLocalCups(), rev: null };
 }
 
 /** Uma única requisição traz feitas e xícaras. */
@@ -128,9 +135,29 @@ export async function loadEntries(days = 60): Promise<Snapshot> {
     if (data.storage === "none") return localSnapshot();
 
     cachedMode = "shared";
-    return { mode: "shared", entries: data.entries ?? [], cups: data.cups ?? [] };
+    return {
+      mode: "shared",
+      entries: data.entries ?? [],
+      cups: data.cups ?? [],
+      rev: typeof data.rev === "number" ? data.rev : null,
+    };
   } catch {
     return localSnapshot();
+  }
+}
+
+/**
+ * Só o número da revisão (sobe a cada escrita no servidor). Barato: o site
+ * consulta a cada poucos segundos e baixa o histórico só quando ele muda.
+ */
+export async function fetchRevision(): Promise<number | null> {
+  try {
+    const res = await fetch("/api/rev", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as RevisionResponse;
+    return typeof data.rev === "number" ? data.rev : null;
+  } catch {
+    return null;
   }
 }
 
@@ -175,7 +202,10 @@ export async function registerEntry(input: {
   const shared = await postShared<CoffeeEntry>("/api/entries", input, (data) =>
     (data.entry as CoffeeEntry | null) ?? null,
   );
-  if (shared) return { mode: "shared", entry: shared };
+  if (shared) {
+    announceLocalChange();
+    return { mode: "shared", entry: shared };
+  }
 
   const entry: CoffeeEntry = {
     id: newId(),
@@ -198,6 +228,7 @@ export async function deleteEntry(id: string, mode: ClientMode): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Não foi possível remover.");
+  announceLocalChange();
 }
 
 /* -------------------------------- xícaras -------------------------------- */
@@ -211,7 +242,10 @@ export async function registerCup(input: {
   const shared = await postShared<CupEntry>("/api/cups", input, (data) =>
     (data.cup as CupEntry | null) ?? null,
   );
-  if (shared) return { mode: "shared", cup: shared };
+  if (shared) {
+    announceLocalChange();
+    return { mode: "shared", cup: shared };
+  }
 
   const cup: CupEntry = {
     id: newId(),
@@ -250,6 +284,7 @@ export async function rateCup(
   });
   if (!res.ok) throw new Error("Não foi possível salvar a nota.");
   const data = (await res.json()) as { cup?: CupEntry | null };
+  announceLocalChange();
   return data.cup ?? null;
 }
 
@@ -262,4 +297,5 @@ export async function deleteCup(id: string, mode: ClientMode): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Não foi possível remover.");
+  announceLocalChange();
 }

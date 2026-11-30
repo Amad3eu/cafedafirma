@@ -44,6 +44,10 @@ next-env.d.ts
 # dados locais do app (modo desenvolvimento)
 /data/entries.json
 /data/cups.json
+/data/rev.json
+# chave VAPID privada gerada em desenvolvimento — nunca versionar
+/data/vapid.json
+/data/push.json
 
 # artefatos de captura para as lojas (não versionar os html/PNG)
 /store/*.png

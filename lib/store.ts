@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { redisCommand, redisConfigured, redisPipeline } from "./redis";
+import { redisBatch, redisCommand, redisConfigured, redisPipeline } from "./redis";
 import type { CoffeeEntry, CupEntry, StorageKind } from "./types";
 
 /**
@@ -16,7 +16,11 @@ import type { CoffeeEntry, CupEntry, StorageKind } from "./types";
 export const REDIS_KEYS = {
   entries: "cafe:entries",
   cups: "cafe:cups",
+  /** contador que sobe a cada escrita; quem lê compara para saber se mudou algo */
+  rev: "cafe:rev",
 } as const;
+
+const REV_FILE = path.join(process.cwd(), "data", "rev.json");
 
 type Collection = { redisKey: string; file: string };
 
@@ -116,14 +120,12 @@ async function addIn<T extends Item>(coll: Collection, item: T): Promise<void> {
   const kind = storageKind();
 
   if (kind === "redis") {
-    await redisCommand(["ZADD", coll.redisKey, item.ts, JSON.stringify(item)]);
-    // mantém apenas o último ano de histórico
-    await redisCommand([
-      "ZREMRANGEBYSCORE",
-      coll.redisKey,
-      "-inf",
-      item.ts - ONE_YEAR,
-    ]).catch(() => undefined);
+    // grava, mantém só o último ano e sobe a revisão numa única ida ao banco
+    await redisBatch([
+      ["ZADD", coll.redisKey, item.ts, JSON.stringify(item)],
+      ["ZREMRANGEBYSCORE", coll.redisKey, "-inf", item.ts - ONE_YEAR],
+      ["INCR", REDIS_KEYS.rev],
+    ]);
     return;
   }
 
@@ -135,6 +137,7 @@ async function addIn<T extends Item>(coll: Collection, item: T): Promise<void> {
       coll,
       all.filter((entry) => entry.ts >= cutoff).sort((a, b) => a.ts - b.ts),
     );
+    await bumpFileRevision();
   }
 }
 
@@ -157,7 +160,10 @@ async function removeIn(coll: Collection, id: string): Promise<boolean> {
   if (kind === "redis") {
     const found = await findMember(coll, id);
     if (!found) return false;
-    await redisCommand(["ZREM", coll.redisKey, found.member]);
+    await redisBatch([
+      ["ZREM", coll.redisKey, found.member],
+      ["INCR", REDIS_KEYS.rev],
+    ]);
     return true;
   }
 
@@ -166,6 +172,7 @@ async function removeIn(coll: Collection, id: string): Promise<boolean> {
     const next = all.filter((item) => item.id !== id);
     if (next.length === all.length) return false;
     await writeFile(coll, next);
+    await bumpFileRevision();
     return true;
   }
 
@@ -197,10 +204,13 @@ async function updateIn<T extends Item>(
     const found = await findMember<T>(coll, id);
     if (!found) return null;
     const next = apply(found.item);
-    // ZADD com o mesmo score e membro novo + ZREM do antigo (sem transação:
-    // na pior hipótese há um instante com os dois, nunca com nenhum)
-    await redisCommand(["ZADD", coll.redisKey, next.ts, JSON.stringify(next)]);
-    await redisCommand(["ZREM", coll.redisKey, found.member]);
+    // ZADD com o mesmo score e membro novo + ZREM do antigo, em ordem (sem
+    // transação: na pior hipótese há um instante com os dois, nunca nenhum)
+    await redisBatch([
+      ["ZADD", coll.redisKey, next.ts, JSON.stringify(next)],
+      ["ZREM", coll.redisKey, found.member],
+      ["INCR", REDIS_KEYS.rev],
+    ]);
     return next;
   }
 
@@ -211,10 +221,48 @@ async function updateIn<T extends Item>(
     const next = apply(all[index]);
     all[index] = next;
     await writeFile(coll, all);
+    await bumpFileRevision();
     return next;
   }
 
   return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Revisão (detecta mudanças com uma leitura barata)                   */
+/* ------------------------------------------------------------------ */
+
+function toRevision(raw: unknown): number {
+  const value = Number(raw ?? 0);
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+}
+
+async function readFileRevision(): Promise<number> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(REV_FILE, "utf8")) as { rev?: unknown };
+    return toRevision(parsed.rev);
+  } catch {
+    return 0;
+  }
+}
+
+async function bumpFileRevision(): Promise<void> {
+  const rev = (await readFileRevision()) + 1;
+  await fs.mkdir(path.dirname(REV_FILE), { recursive: true });
+  await fs.writeFile(REV_FILE, JSON.stringify({ rev }), "utf8");
+}
+
+/**
+ * Número que sobe a cada escrita (feita ou xícara criada, alterada ou
+ * removida). O site e a extensão guardam o último valor visto e só baixam o
+ * histórico de novo quando ele muda: um GET de um número em vez de duas
+ * leituras de conjunto.
+ */
+export async function readRevision(): Promise<number> {
+  const kind = storageKind();
+  if (kind === "redis") return toRevision(await redisCommand<string | null>(["GET", REDIS_KEYS.rev]));
+  if (kind === "file") return readFileRevision();
+  return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -241,25 +289,30 @@ export const updateCup = (id: string, patch: Partial<Omit<CupEntry, "id" | "ts">
  */
 export async function listEntriesAndCups(
   sinceTs: number,
-): Promise<{ entries: CoffeeEntry[]; cups: CupEntry[] }> {
+): Promise<{ entries: CoffeeEntry[]; cups: CupEntry[]; rev: number }> {
   const kind = storageKind();
 
   if (kind === "redis") {
     try {
-      const [rawEntries, rawCups] = await redisPipeline<[string[], string[]]>([
+      // a revisão vem primeiro: se algo for gravado no meio da leitura, quem
+      // leu vê uma revisão antiga e busca de novo na próxima conferência
+      const [rawRev, rawEntries, rawCups] = await redisPipeline<[string | null, string[], string[]]>([
+        ["GET", REDIS_KEYS.rev],
         ["ZRANGEBYSCORE", BREWS.redisKey, sinceTs, "+inf"],
         ["ZRANGEBYSCORE", CUPS.redisKey, sinceTs, "+inf"],
       ]);
       return {
         entries: parseMembers<CoffeeEntry>(rawEntries),
         cups: parseMembers<CupEntry>(rawCups),
+        rev: toRevision(rawRev),
       };
     } catch (error) {
-      // provedor sem /pipeline (ou resposta inesperada): duas leituras simples
-      console.warn("[store] pipeline falhou, lendo em dois comandos:", error);
+      // provedor sem /pipeline (ou resposta inesperada): leituras simples
+      console.warn("[store] pipeline falhou, lendo em comandos separados:", error);
     }
   }
 
+  const rev = await readRevision();
   const [entries, cups] = await Promise.all([listEntries(sinceTs), listCups(sinceTs)]);
-  return { entries, cups };
+  return { entries, cups, rev };
 }

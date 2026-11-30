@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // A rota que entrega a extensão "já conectada" lê os zips de public/.
+  outputFileTracingIncludes: {
+    "/api/extension": ["./public/extensao-cafe-*.zip"],
+  },
   // Permite que a API seja chamada pela extensão do navegador (CORS).
   async headers() {
     return [

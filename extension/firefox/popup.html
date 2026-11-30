@@ -7,159 +7,184 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <header class="topbar">
-      <img src="icons/icon-48.png" alt="" width="38" height="38" />
-      <div class="head-text">
+    <header class="top">
+      <img class="brand" src="icons/icon-48.png" alt="" width="32" height="32" />
+      <div class="titles">
         <h1>Café da Firma</h1>
-        <p id="today-date">—</p>
+        <p id="today-date">&nbsp;</p>
       </div>
-      <button id="open-options" class="icon-btn" title="Configurações">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3.2" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+      <span id="live" class="live" data-state="connecting" title="">
+        <i aria-hidden="true"></i><span id="live-text">conectando…</span>
+      </span>
+      <button id="open-options" class="icon-btn" type="button" title="Configurações" aria-label="Configurações">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+          <circle cx="16" cy="7" r="2.2" />
+          <circle cx="10" cy="17" r="2.2" />
         </svg>
       </button>
     </header>
 
     <main>
-      <section id="setup" class="panel panel--neutral" hidden>
-        <h2 class="panel-title">Qual é o endereço do site?</h2>
-        <p class="panel-hint">
-          Ex.: https://cafedafirma.vercel.app — sem barra no final.
-        </p>
-        <input id="setup-url" type="url" placeholder="https://cafedafirma.vercel.app" spellcheck="false" />
-        <button id="setup-save" class="btn btn--dark">Salvar endereço</button>
-      </section>
-
-      <section id="namebox" class="panel panel--info" hidden>
-        <div class="panel-head">
-          <span class="panel-badge">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="8.5" r="3.5" />
-              <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
-            </svg>
-          </span>
-          <div>
-            <h2 class="panel-title">Como você quer aparecer?</h2>
-            <p class="panel-hint">
-              Seu nome identifica os cafés, conta suas xícaras e avisa os colegas.
-            </p>
-          </div>
-        </div>
-        <input id="name-input" type="text" maxlength="20" placeholder="Ex.: Amadeu" />
-        <button id="name-save" class="btn btn--blue">Salvar nome</button>
-      </section>
-
-      <!-- Firefox MV3: acesso ao site precisa ser concedido pelo usuário -->
-      <section id="grant" class="panel panel--warn" hidden>
-        <h2 class="panel-title">Falta liberar o acesso ao site</h2>
-        <p class="panel-hint">O Firefox não concede essa permissão automaticamente.</p>
-        <button id="grant-btn" class="btn btn--caramel">Permitir acesso</button>
-      </section>
-
-      <div id="content" hidden>
-        <section class="hero">
-          <span class="hero-label" id="last-label">Último café</span>
-          <div class="hero-row">
-            <strong id="last-time">--:--</strong>
-            <span class="hero-meta" id="last-meta">carregando…</span>
-          </div>
-          <div class="hero-foot" id="hero-foot" hidden>
-            <span class="pill" id="next-brewer" title=""></span>
-          </div>
-        </section>
-
-        <div id="reminder" class="reminder" hidden>
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 15V10a6 6 0 1 0-12 0v5l-1.5 2.5h15L18 15Z" />
-            <path d="M10 20a2.4 2.4 0 0 0 4 0" />
-          </svg>
-          <p id="reminder-text"></p>
-        </div>
-
-        <button id="register" class="register">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <!-- primeira vez: conectar ao site -->
+      <section id="setup" class="onboard" hidden>
+        <div class="onboard-art" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-5Z" />
             <path d="M16 11h2.2a2.8 2.8 0 0 1 0 5.6H16" />
             <path d="M7.5 6.5c0-1 1-1.3 1-2.5M11.5 6.5c0-1 1-1.3 1-2.5" />
           </svg>
-          Registrar café agora
-        </button>
+        </div>
+        <h2>Vamos conectar</h2>
+        <p>Qual é o endereço do Café da Firma da sua equipe?</p>
 
-        <p id="flash" class="flash" hidden></p>
+        <div id="setup-found" class="found" hidden>
+          <span class="found-label">Encontrei o site aberto</span>
+          <strong id="setup-found-url"></strong>
+          <button id="setup-use" class="btn btn-primary btn-block" type="button">Conectar a este site</button>
+        </div>
 
-        <!-- consumo: tomei um café (conta a xícara e pergunta a nota) -->
-        <button id="drink" class="drink" title="Conta uma xícara para você e deixa avaliar o café">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 8h11v8.5A3.5 3.5 0 0 1 12.5 20h-4A3.5 3.5 0 0 1 5 16.5V8Z" />
-            <path d="M16 10h1.8a2.6 2.6 0 0 1 0 5.2H16" />
-            <path d="M8.5 5c0-.9.8-1.1.8-2M12 5c0-.9.8-1.1.8-2" />
-          </svg>
-          Tomei um café
-        </button>
+        <form id="setup-form" class="field-row">
+          <input id="setup-url" type="url" placeholder="https://cafedafirma.vercel.app" spellcheck="false" autocomplete="url" required />
+          <button class="btn btn-primary" type="submit">Conectar</button>
+        </form>
+        <p id="setup-error" class="field-error" hidden></p>
+        <p class="hint">Dica: baixando a extensão pelo próprio site ela já vem conectada.</p>
+      </section>
 
-        <section id="rate-card" class="card card--rate" hidden>
-          <h2 class="card-title">Como estava o café? <span id="rate-brew"></span></h2>
+      <!-- Firefox MV3: acesso ao site precisa ser liberado -->
+      <section id="grant" class="notice" hidden>
+        <h2>Falta liberar o acesso ao site</h2>
+        <p>O Firefox não libera sozinho. É um clique e não precisa repetir.</p>
+        <button id="grant-btn" class="btn btn-primary btn-block" type="button">Permitir acesso</button>
+      </section>
+
+      <div id="content" hidden>
+        <!-- nome: aparece até a pessoa escolher -->
+        <section id="namebox" class="ask" hidden>
+          <h2>Quem é você?</h2>
+          <p>Seu nome aparece nos cafés e conta as suas xícaras.</p>
+          <div id="name-chips" class="chips"></div>
+          <form id="name-form" class="field-row">
+            <input id="name-input" type="text" maxlength="20" placeholder="Outro nome" autocomplete="given-name" />
+            <button class="btn btn-primary" type="submit">Salvar</button>
+          </form>
+        </section>
+
+        <section id="hero" class="hero" data-state="loading">
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 88 88">
+              <circle class="ring-track" cx="44" cy="44" r="36" />
+              <circle id="ring-fill" class="ring-fill" cx="44" cy="44" r="36" />
+            </svg>
+            <div class="ring-center">
+              <strong id="age">—</strong>
+              <span id="age-unit"></span>
+            </div>
+          </div>
+          <div class="hero-body">
+            <p id="hero-status" class="hero-status">carregando…</p>
+            <h2 id="hero-title" class="hero-title">&nbsp;</h2>
+            <p id="hero-meta" class="hero-meta">&nbsp;</p>
+            <p id="hero-next" class="hero-next" hidden></p>
+          </div>
+        </section>
+
+        <div id="actions" class="actions">
+          <button id="register" class="btn btn-brew" type="button" title="Registrar a feita (Alt+Shift+C)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-5Z" />
+              <path d="M16 11h2.2a2.8 2.8 0 0 1 0 5.6H16" />
+              <path d="M7.5 6.5c0-1 1-1.3 1-2.5M11.5 6.5c0-1 1-1.3 1-2.5" />
+            </svg>
+            <span>Fiz café</span>
+          </button>
+          <button id="drink" class="btn btn-cup" type="button" title="Conta uma xícara para você (Alt+Shift+T)">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 8h11v8.5A3.5 3.5 0 0 1 12.5 20h-4A3.5 3.5 0 0 1 5 16.5V8Z" />
+              <path d="M16 10h1.8a2.6 2.6 0 0 1 0 5.2H16" />
+            </svg>
+            <span>Tomei um café</span>
+          </button>
+        </div>
+
+        <section id="rate-card" class="rate" hidden>
+          <div class="rate-head">
+            <h2>Como estava o café?</h2>
+            <button id="rate-close" class="x" type="button" aria-label="Agora não" title="Agora não">×</button>
+          </div>
+          <p id="rate-brew" class="rate-sub"></p>
           <div class="stars" id="stars" role="radiogroup" aria-label="Nota do café">
-            <button type="button" data-rating="1" title="1 — ruim" aria-label="1 — ruim">☆</button>
-            <button type="button" data-rating="2" title="2 — fraco" aria-label="2 — fraco">☆</button>
-            <button type="button" data-rating="3" title="3 — ok" aria-label="3 — ok">☆</button>
-            <button type="button" data-rating="4" title="4 — bom" aria-label="4 — bom">☆</button>
-            <button type="button" data-rating="5" title="5 — ótimo" aria-label="5 — ótimo">☆</button>
+            <button type="button" role="radio" data-rating="1" aria-label="1 — ruim">★</button>
+            <button type="button" role="radio" data-rating="2" aria-label="2 — fraco">★</button>
+            <button type="button" role="radio" data-rating="3" aria-label="3 — ok">★</button>
+            <button type="button" role="radio" data-rating="4" aria-label="4 — bom">★</button>
+            <button type="button" role="radio" data-rating="5" aria-label="5 — ótimo">★</button>
             <span class="stars-label" id="stars-label"></span>
           </div>
         </section>
 
-        <section class="card card--stats">
+        <section class="stats" aria-label="Hoje">
           <div class="stat">
-            <span class="stat-label">Feitas</span>
-            <strong id="today-count">—</strong>
+            <strong id="today-count" class="stat-value">—</strong>
+            <span class="stat-label">feitas</span>
+          </div>
+          <div class="stat" id="stat-cups">
+            <strong id="cups-count" class="stat-value">—</strong>
+            <span class="stat-label">xícaras</span>
+          </div>
+          <div class="stat" id="stat-me">
+            <strong id="my-cups" class="stat-value">—</strong>
+            <span class="stat-label">suas</span>
+            <span class="meter" id="my-meter-box"><i id="my-meter"></i></span>
           </div>
           <div class="stat">
-            <span class="stat-label">Xícaras</span>
-            <strong id="cups-count">—</strong>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Você</span>
-            <strong id="my-cups">—</strong>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Nota</span>
-            <strong id="today-rating">—</strong>
+            <strong id="today-rating" class="stat-value">—</strong>
+            <span class="stat-label">nota</span>
           </div>
         </section>
 
-        <section class="card" id="team-card">
-          <div class="team-head">
-            <h2 class="card-title">Equipe hoje</h2>
-            <span class="team-cols" id="team-cols" aria-hidden="true"><i>fez</i><i>tomou</i></span>
+        <section class="feed" id="feed">
+          <div class="tabs" role="tablist" aria-label="Hoje e equipe">
+            <button id="tab-today" class="tab" role="tab" type="button" aria-selected="true" aria-controls="panel-today">
+              Cafés de hoje <span id="today-badge" class="tab-count" hidden></span>
+            </button>
+            <button id="tab-team" class="tab" role="tab" type="button" aria-selected="false" aria-controls="panel-team">
+              Equipe
+            </button>
           </div>
-          <ul id="team-list" class="team"></ul>
+          <div id="panel-today" role="tabpanel">
+            <ol id="timeline" class="timeline"></ol>
+            <button id="list-more" class="more" type="button" hidden></button>
+          </div>
+          <div id="panel-team" role="tabpanel" hidden>
+            <div class="team-legend" aria-hidden="true"><span>fez</span><span>tomou</span></div>
+            <ul id="team" class="team"></ul>
+          </div>
         </section>
-
-        <section class="card" id="today-card">
-          <h2 class="card-title">Cafés de hoje</h2>
-          <ul id="list" class="list"></ul>
-          <button id="list-more" class="more-btn" type="button" hidden></button>
-        </section>
-
-        <div class="footer">
-          <a id="open-site" href="#" target="_blank" rel="noreferrer">
-            Abrir o site
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 16 16 8M9 8h7v7" />
-            </svg>
-          </a>
-          <span class="footer-right">
-            <a id="open-repo" class="muted-link" href="https://github.com/Amad3eu/cafedafirma" target="_blank" rel="noreferrer" title="Código aberto no GitHub">GitHub</a>
-            <button id="refresh" class="link-btn">Atualizar</button>
-          </span>
-        </div>
       </div>
 
-      <p id="error" class="error" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
     </main>
 
+    <footer id="footer" class="foot" hidden>
+      <a id="open-site" href="#" target="_blank" rel="noreferrer">
+        Abrir o site
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 16 16 8M9 8h7v7" />
+        </svg>
+      </a>
+      <button id="refresh" class="foot-sync" type="button" title="Buscar novidades agora">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />
+        </svg>
+        <span id="synced">atualizar</span>
+      </button>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="shared.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

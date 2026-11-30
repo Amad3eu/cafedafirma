@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SHARED=(background.js popup.html popup.css popup.js options.html options.css options.js)
+SHARED=(shared.js background.js bridge.js popup.html popup.css popup.js options.html options.css options.js)
 for file in "${SHARED[@]}"; do
   cp "extension/chrome/$file" "extension/firefox/$file"
 done
@@ -38,6 +38,9 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
 PY
   fi
 }
+
+# config.json é só da cópia entregue pelo site (/api/extension); nunca no zip base
+rm -f extension/chrome/config.json extension/firefox/config.json
 
 pack extension/chrome public/extensao-cafe-chrome.zip
 pack extension/firefox public/extensao-cafe-firefox.zip

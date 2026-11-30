@@ -65,8 +65,10 @@ Na primeira vez, abra as opções da extensão e informe o endereço do seu Caf�
 | `storage` | Guarda as preferências do usuário (endereço do site, nome, intervalos) e o controle dos avisos já enviados. |
 | `notifications` | Envia avisos locais de intervalo, primeiro café do dia, atividade da equipe e a pergunta "como estava o café?" (com botões de nota) depois de registrar uma xícara. |
 | `alarms` | Agenda a verificação periódica (a cada 1–5 minutos) usada pelos avisos; o navegador não permite timers longos em segundo plano sem esse alarme. |
-| `contextMenus` | Oferece “Registrar café agora / Abrir painel / Configurar” no botão direito do ícone. |
-| `host_permissions` (http/https) | O endereço do servidor do Café da Firma é definido pelo próprio usuário nas opções, por isso o escopo é amplo. A extensão só faz requisições HTTP para esse endereço (`/api/entries` e `/api/cups`); não lê nem modifica páginas. |
+| `contextMenus` | Oferece “Fiz café agora / Tomei um café / Abrir painel / Configurações” no botão direito do ícone. |
+| `scripting` | Registra um content script apenas nas páginas do endereço do Café da Firma configurado pelo usuário, para o site e a extensão do mesmo navegador se avisarem quando um café é registrado e usarem o mesmo nome. Nenhuma outra página recebe script. |
+| `host_permissions` (http/https) | O endereço do servidor do Café da Firma é definido pelo próprio usuário (ou vem no pacote baixado do site), por isso o escopo é amplo. A extensão só faz requisições HTTP para esse endereço (`/api/entries`, `/api/cups`, `/api/rev` e `/api/push`); só injeta script nas páginas dele. Na primeira configuração, lê os títulos das abas abertas para sugerir o endereço, sem enviar nada. |
+| Push (`notifications` + service worker) | Modo ao vivo: o servidor da equipe manda um push vazio quando alguém registra um café, e a extensão busca os dados. A inscrição enviada ao servidor contém só o endpoint do serviço de push, o nome configurado e o tipo de navegador. |
 
 **Single purpose (Chrome):**
 ```

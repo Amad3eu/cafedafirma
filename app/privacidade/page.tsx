@@ -33,7 +33,7 @@ export default function PrivacidadePage() {
       </h1>
       <p className="mt-1 text-xs text-muted">
         Café da Firma — site e extensão para Chrome, Edge e Firefox · última
-        atualização: 30/10/2026
+        atualização: 29/11/2026
       </p>
 
       <section className="mt-8 space-y-4 text-sm leading-relaxed text-espresso-soft">
@@ -66,6 +66,22 @@ export default function PrivacidadePage() {
             <strong>Preferências da extensão:</strong> endereço do site, seu
             nome, intervalos de aviso e frequência de verificação. Ficam no
             armazenamento local do seu navegador (<code>storage.local</code>).
+          </li>
+          <li>
+            <strong>Modo ao vivo da extensão (Chrome e Edge):</strong> para
+            avisar na hora em que alguém registra um café, a extensão cria uma
+            inscrição de push no navegador e envia ao servidor do Café da Firma
+            o endereço técnico dessa inscrição (gerado pelo serviço de push do
+            navegador), o nome configurado e o tipo de navegador. Os avisos
+            enviados não têm conteúdo: só dizem que algo mudou, e a extensão
+            busca os dados no próprio site. A inscrição é apagada quando expira
+            ou quando a extensão troca de site.
+          </li>
+          <li>
+            <strong>Primeira configuração:</strong> para sugerir o endereço, a
+            extensão procura entre as abas abertas uma com o título “Café da
+            Firma”. Essa verificação acontece só no seu navegador e nada é
+            enviado.
           </li>
           <li>
             <strong>Nenhum dado sensível:</strong> não há coleta de e-mail,
@@ -119,8 +135,14 @@ export default function PrivacidadePage() {
             navegador não permite temporizadores longos sem esse alarme).
           </li>
           <li>
-            <code>contextMenus</code> — oferecer “Registrar café agora” no botão
-            direito do ícone.
+            <code>contextMenus</code> — oferecer “Fiz café agora” e “Tomei um
+            café” no botão direito do ícone.
+          </li>
+          <li>
+            <code>scripting</code> — colocar um pequeno script apenas nas
+            páginas do endereço do Café da Firma, para o site e a extensão do
+            mesmo navegador se avisarem na hora e usarem o mesmo nome. Nenhuma
+            outra página recebe o script.
           </li>
           <li>
             <strong>Acesso a sites (<code>host_permissions</code>)</strong> — o
@@ -137,7 +159,9 @@ export default function PrivacidadePage() {
           Nenhum dado é vendido, alugado ou compartilhado. Os únicos
           processadores envolvidos são os provedores de infraestrutura do
           próprio serviço (hospedagem na Vercel e banco de dados na Upstash), que
-          apenas armazenam os registros.
+          apenas armazenam os registros. No modo ao vivo, os avisos passam pelo
+          serviço de push do próprio navegador (Google no Chrome, Microsoft no
+          Edge) sem nenhum conteúdo.
         </p>
 
         <h2 className="pt-2 text-base font-semibold text-espresso">

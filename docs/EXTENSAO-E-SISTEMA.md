@@ -15,7 +15,9 @@ extension/
 │  ├─ manifest.json
 │  ├─ popup.html / popup.css / popup.js      # janela do ícone
 │  ├─ options.html / options.css / options.js # configurações
-│  ├─ background.js                           # badge + notificações
+│  ├─ background.js                           # dados, badge, notificações e push
+│  ├─ shared.js                               # funções comuns (popup, opções, background)
+│  ├─ bridge.js                               # ponte com as abas do site (content script)
 │  └─ icons/icon-16/32/48/128.png
 └─ firefox/    # mesmos arquivos, manifest MV3 para o Gecko (id + strict_min_version)
 ```
@@ -25,17 +27,17 @@ E os pacotes prontos ficam em `public/`:
 - `public/extensao-cafe-chrome.zip` (Chrome, Edge, Brave, Opera)
 - `public/extensao-cafe-firefox.zip` (Firefox)
 
-Eles são gerados por `npm run build:ext` e também são baixados pelo próprio site (card "Extensão para o navegador").
+Eles são gerados por `npm run build:ext`. O card "Extensão para o navegador" do site entrega uma cópia deles com um `config.json` contendo o endereço do site (`/api/extension`): instalou, está conectada.
 
 ### O que a extensão faz
 
 | Recurso | Detalhe |
 | --- | --- |
-| Popup | Último café + "há quanto tempo" + nota da feita, feitas / xícaras / você / nota de hoje, quem fez e quem tomou, lista dos cafés do dia com xícaras e nota |
+| Popup | Anel de frescor do café, quem fez e nota, rodízio, botões "Fiz café" e "Tomei um café", números do dia com meta, abas "Cafés de hoje" e "Equipe", selo "ao vivo" |
 | Aviso | Banner laranja quando passou do intervalo configurado (1h–6h) |
 | Botões | "Registrar café agora" (a feita) e "Tomei um café" (a xícara, com estrelas para avaliar) |
-| Badge | Número de feitas do dia no ícone da barra |
-| Notificação | A cada 2 min (configurável) o service worker confere; se passou do intervalo, dispara notificação do SO; ao tomar um café pelo atalho, pergunta a nota com botões 👍/👎 |
+| Badge | Número de feitas do dia no ícone, vermelho quando passou do intervalo |
+| Notificação | Ao vivo no Chrome/Edge (push do site): "Ana passou café ☕" na hora, com botão "Tomei um café". No Firefox, conferência a cada minuto. Lembretes de intervalo e de primeiro café; ao tomar um café pelo atalho, pergunta a nota com 👍/👎 |
 | Opções | Endereço do site, seu nome, intervalos, primeiro café, aviso de colega, meta de xícaras, clique no ícone, frequência e testes |
 
 ---
@@ -47,7 +49,7 @@ Eles são gerados por `npm run build:ext` e também são baixados pelo próprio 
 2. Abra `chrome://extensions` (ou `edge://extensions`).
 3. Ative **Modo do desenvolvedor**.
 4. **Carregar sem compactação** → escolha a pasta descompactada.
-5. Clique no ícone ☕ → **⚙** → cole a URL da Vercel → **Salvar** → **Testar conexão**.
+5. Pronto: baixada pelo site, ela já vem conectada e entra no modo **ao vivo** sozinha. Baixada do repositório, o painel pede o endereço (e oferece o site se ele estiver aberto numa aba).
 
 > Se o Chrome reclamar que a extensão "desaparece" ao reiniciar: ela permanece instalada; só o aviso de modo desenvolvedor aparece. Uso interno = totalmente ok.
 
@@ -55,7 +57,7 @@ Eles são gerados por `npm run build:ext` e também são baixados pelo próprio 
 1. Baixe `extensao-cafe-firefox.zip` e descompacte.
 2. Abra `about:debugging#/runtime/this-firefox`.
 3. **Carregar complemento temporário** → selecione o `manifest.json`.
-4. Nas opções, cole a URL e salve.
+4. No painel, clique em **Permitir acesso**. O endereço já vem preenchido se o zip foi baixado pelo site.
 
 > No Firefox esse modo é **temporário** (some ao fechar o navegador) e exige recarregar. Para uso fixo: publique na AMO (passo 3).
 
@@ -142,7 +144,7 @@ Reaproveita o **mesmo zip** do Chrome: <https://partner.microsoft.com/dashboard/
 2. **Aviso de "hora do café"** — o front compara `agora - últimoCafé` com o intervalo escolhido (padrão 3h, salvo em `localStorage`). Passou → banner + botão "Registrar agora". A extensão faz a mesma conta e dispara **notificação do sistema** a cada 5 min.
 3. **Histórico e gráficos** — um único `GET /api/entries?days=60&cups=1` (feitas **e** xícaras, via pipeline no Redis) alimenta: cartão do último café, lista de hoje, histórico agrupado por dia (com "hoje/ontem/21/10"), gráfico por dia (14 dias), gráfico por hora do dia, pico, média e CSV. Tudo calculado no cliente, sem novas chamadas.
 4. **Modo sem banco** — se `UPSTASH_REDIS_REST_*` não existe, a API responde `storage: "none"` e o app passa a usar `localStorage`, mostrando o selo "só neste navegador". É degradação limpa, não erro.
-5. **Multiusuário e sincronização** — em modo Redis todo mundo vê o mesmo histórico. O site revalida ao voltar o foco na aba/janela e a cada **20 s com a aba visível** (sem consultar em segundo plano, para economizar comandos do Redis). Há também o botão **“atualizado HH:MM”** no cabeçalho, que força uma busca na hora — clique nele no celular/desktop para trazer os cafés registrados em outro dispositivo.
+5. **Multiusuário e sincronização** — em modo Redis todo mundo vê o mesmo histórico. Cada escrita sobe a revisão (`cafe:rev`) e dispara um push para as extensões (seção 13). O site confere `GET /api/rev` a cada **10 s com a aba visível** e ao voltar o foco, e só baixa o histórico quando a revisão mudou; abas do mesmo navegador se avisam na hora, e a extensão repassa os pushes para elas. O botão **“atualizado HH:MM”** no cabeçalho força uma busca.
 
 ### Onde cada coisa vive
 
@@ -281,7 +283,7 @@ Para validar rapidamente:
 2. Cada colega precisa da extensão instalada, com o **mesmo endereço do site** e o **próprio nome** configurado (para não receber aviso do próprio café).
 3. "Avisar quando um colega registrar café" ligado.
 
-> A verificação é por consulta ao servidor (não há push), então o aviso chega com até `verificar a cada` minutos de atraso — 2 min por padrão.
+> Desde a 1.9 o aviso chega na hora no Chrome e no Edge (push, seção 13). No Firefox a verificação é por consulta ao servidor, a cada minuto.
 
 ---
 
@@ -308,6 +310,34 @@ O nome é o que permite o aviso "**Amadeu fez café**" e a lista "quem fez". Par
 - **Extensão:** na primeira abertura aparece o bloco **"Como você quer aparecer?"** com campo e botão *Salvar nome*. Se tentar registrar sem nome, a extensão pede o nome em vez de gravar em branco.
 - **Site:** o campo ao lado do selo fica destacado (anel laranja) e aparece o aviso **"Coloque seu nome"**. O registro continua permitido, mas o café não será identificado na atividade da equipe.
 - O nome fica salvo por pessoa (storage.local da extensão e localStorage do site).
+
+### Design do popup (v1.9)
+
+Repaginado: menos caixas, uma leitura principal e tudo ao vivo.
+
+- **Anel do café:** enche conforme o café envelhece em relação ao lembrete
+  (manhã ou tarde). Verde até a metade, âmbar depois e vermelho quando é hora
+  de passar outro; no centro, há quanto tempo. Ao lado, a hora da feita, quem
+  fez, a nota e a sugestão de rodízio ("Próximo a passar: Caio").
+- **Dois botões lado a lado:** "Fiz café" (cheio) e "Tomei um café". A
+  pergunta "como estava o café?" aparece como folha presa ao rodapé, sem
+  empurrar o resto.
+- **Números do dia:** feitas, xícaras, suas (com medidor da meta) e nota.
+- **Abas:** "Cafés de hoje" em linha do tempo (4 itens e "ver todos") e
+  "Equipe" com avatar, quem fez e quem tomou (4 pessoas e "+ N").
+- **Selo no topo:** "ao vivo" (push), "a cada 1 min" (sem push) ou "sem
+  conexão". Quando chega um café de outra pessoa com o painel aberto, aparece
+  "Ana acabou de passar café ☕".
+- **Primeiro uso:** se o endereço não veio no pacote, o painel pede e oferece o
+  site aberto em alguma aba. Depois pede o nome, com os nomes do histórico
+  como sugestão (a lista some enquanto isso, para caber).
+
+| Estado | Altura |
+| --- | --- |
+| normal | ≈ 590 px |
+| aba Equipe | ≈ 593 px |
+| com "como estava o café?" | ≈ 590 px (folha sobreposta) |
+| pedindo o nome | ≈ 541 px |
 
 ### Design do popup (v1.8.1)
 
@@ -406,6 +436,87 @@ xícaras dos últimos 30 dias:
 
 Nomes são comparados sem caixa e sem espaços nas pontas ("Ana" e "ana " são a
 mesma pessoa). Quem nunca registrou xícara nem feita com nome não entra.
+
+## 13. Ao vivo e conexão automática (v1.9)
+
+### Ao vivo: do clique ao ícone dos colegas
+
+```
+alguém registra (site, extensão ou curl)
+   │
+   ▼
+POST /api/entries ──► Redis: ZADD + INCR cafe:rev   (uma ida, pipeline)
+   │
+   └─ after(): push vazio, assinado com VAPID, para cada inscrição em cafe:push
+                 │
+                 ▼  (FCM no Chrome, WNS no Edge)
+        service worker da extensão acorda
+                 │
+                 ├─ GET /api/entries?days=30&cups=1  → snapshot em storage.local
+                 ├─ ícone, título e "Ana passou café ☕"
+                 ├─ popup aberto se redesenha (storage.onChanged)
+                 └─ abas do site recebem "changed" pela ponte e recarregam
+```
+
+- **Push vazio:** o servidor não manda dados no push, só "mudou algo". Assim
+  não precisa da criptografia de conteúdo (RFC 8291) e a inscrição guardada é
+  só o endpoint. Implementação sem dependências em `lib/webpush.ts`.
+- **Chaves VAPID:** `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` se existirem; senão,
+  geradas uma vez e guardadas em `cafe:vapid` (`SET NX`, a primeira instância
+  vence).
+- **Inscrições:** hash `cafe:push` (endpoint → `{ who, browser, at }`), até 200.
+  Só endpoints dos serviços conhecidos (Google, Microsoft, Mozilla, Apple) são
+  aceitos, para o site não virar disparador de requisições. Respostas 404/410
+  apagam a inscrição. A extensão renova a inscrição a cada 12 h ou quando
+  muda de site ou de nome.
+- **Primeira vez no Chrome:** o registro no serviço de push leva ~30 s num
+  perfil novo. Enquanto isso o selo mostra "a cada 1 min"; a extensão tenta
+  de novo a cada despertar do worker.
+- **Sem push** (Firefox, Chromium sem os serviços do Google, Brave com push
+  desligado): o alarme de 1 min lê `GET /api/rev` (um `GET` no Redis) e só baixa
+  o histórico quando a revisão muda. Com o painel aberto, a conferência é a
+  cada 10 s.
+- **Custo no Redis:** cada escrita custa um `HGETALL` a mais (lista de
+  inscrições); cada push custa uma leitura por navegador. O site, que antes
+  baixava tudo a cada 20 s, agora lê um número a cada 10 s.
+
+### Ponte site ↔ extensão (mesmo navegador)
+
+`bridge.js` é registrado com `scripting.registerContentScripts` só para o
+endereço configurado (e injetado nas abas que já estavam abertas). Fala com a
+página por `window.postMessage` (mesma origem) e com a extensão por mensagens:
+
+| De → para | Mensagem | Efeito |
+| --- | --- | --- |
+| site → extensão | `hello { name }` | a extensão sem nome adota o do site; responde nome, versão e se está ao vivo |
+| site → extensão | `changed` | a extensão busca na hora (ícone em ~0,2 s) e avisa as outras abas |
+| site → extensão | `name { name }` | nome trocado no site vale na extensão |
+| extensão → site | `hello`, `changed { rev }`, `name` | o site mostra "ao vivo"/"conectada", recarrega se a revisão mudou e adota o nome |
+
+Entre abas do próprio site, `BroadcastChannel("cafe-da-firma")`.
+
+### Conexão automática
+
+1. **Zip já conectado:** `GET /api/extension?browser=chrome|firefox` pega o zip
+   de `public/` e acrescenta `config.json` com `{ "baseUrl": "<este site>" }`
+   (`lib/zip.ts`, sem recompactar). Na instalação, o background lê esse
+   arquivo e grava o endereço.
+2. **Site aberto numa aba:** sem endereço, o painel procura uma aba com o
+   título "Café da Firma" e oferece "Conectar a este site".
+3. **Nome:** vem do site pela ponte ou dos chips com os nomes do histórico.
+4. **Configurações** salvam sozinhas e mostram "conectado", o resumo dos dados
+   e o estado do modo ao vivo (com "Tentar de novo" se o push falhou).
+
+### Testado
+
+- Unitários: assinatura VAPID (verificada com a chave pública), lista de
+  serviços aceitos, zip (inclusive com `unzip -t`), revisão e disparo com
+  inscrição vencida (`tests/webpush`, `tests/zip`, `tests/realtime`).
+- Navegador real (Google Chrome 157, perfil novo): extensão instalada a partir
+  do zip baixado do site entrou conectada; push ativo com endpoint
+  `fcm.googleapis.com`; café registrado por fora apareceu no ícone em 1,5 s e
+  no painel aberto em 1 a 3 s; clique no site atualizou o ícone em 0,2 s; o
+  site adotou o nome da extensão e mostrou "ao vivo".
 
 ### Repositório
 

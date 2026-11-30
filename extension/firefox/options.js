@@ -1,207 +1,262 @@
-/* Café da Firma — opções */
-const api = globalThis.browser ?? globalThis.chrome;
-const DEFAULTS = {
-  baseUrl: "",
-  name: "",
-  remindMin: 180,
-  afternoonMin: 240,
-  firstAt: 8,
-  teamNotify: true,
-  watchMin: 2,
-  clickAction: "popup",
-  cupGoal: 4,
-};
-
+/* Café da Firma — configurações. Tudo é salvo na hora (sem botão "Salvar"). */
+const api = Cafe.api;
 const el = (id) => document.getElementById(id);
 
-function normalizeBase(url) {
-  return String(url || "")
-    .trim()
-    .replace(/\/+$/, "");
+/* ------------------------------- retorno ------------------------------- */
+
+let savedTimer = null;
+function flashSaved() {
+  const badge = el("saved");
+  badge.hidden = false;
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => {
+    badge.hidden = true;
+  }, 1800);
 }
 
-function originPattern(baseUrl) {
-  try {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return `${parsed.origin}/*`;
-  } catch {
-    return null;
+async function save(patch) {
+  await api.storage.local.set(patch);
+  flashSaved();
+}
+
+let toastTimer = null;
+function toast(text, kind = "ok") {
+  const box = el("toast");
+  box.textContent = text;
+  box.dataset.kind = kind;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    box.hidden = true;
+  }, 5000);
+}
+
+/* --------------------------- controles segmentados --------------------------- */
+
+function paintSeg(id, value) {
+  for (const button of el(id).querySelectorAll("button[data-value]")) {
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(button.dataset.value === String(value)));
   }
 }
 
-async function hasHostAccess(baseUrl) {
-  const pattern = originPattern(baseUrl);
-  if (!pattern) return false;
-  if (!api.permissions?.contains) return true;
-  try {
-    return await api.permissions.contains({ origins: [pattern] });
-  } catch {
-    return true;
-  }
-}
-
-async function refreshGrantBanner() {
-  const baseUrl = normalizeBase(el("baseUrl").value);
-  const banner = el("grant");
-  if (!baseUrl) {
-    banner.hidden = true;
-    return;
-  }
-  const granted = await hasHostAccess(baseUrl);
-  banner.hidden = granted;
-}
-
-function setStatus(message, kind) {
-  const box = el("status");
-  box.textContent = message;
-  box.className = `status ${kind}`;
-  box.hidden = !message;
-}
-
-async function restore() {
-  const stored = await api.storage.local.get(DEFAULTS);
-  el("baseUrl").value = stored.baseUrl || "";
-  el("name").value = stored.name || "";
-  el("remindMin").value = String(stored.remindMin || DEFAULTS.remindMin);
-  el("afternoonMin").value = String(stored.afternoonMin || DEFAULTS.afternoonMin);
-  el("firstAt").value = String(
-    Number.isFinite(Number(stored.firstAt)) ? Number(stored.firstAt) : DEFAULTS.firstAt,
-  );
-  el("teamNotify").value = stored.teamNotify === false ? "0" : "1";
-  el("watchMin").value = String(stored.watchMin || DEFAULTS.watchMin);
-  el("clickAction").value = stored.clickAction === "register" ? "register" : "popup";
-  el("cupGoal").value = String(
-    Number.isFinite(Number(stored.cupGoal)) ? Number(stored.cupGoal) : DEFAULTS.cupGoal,
-  );
-  const base = normalizeBase(stored.baseUrl);
-  if (base) el("open-site").href = base;
-  await refreshGrantBanner();
-}
-
-el("form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const baseUrl = normalizeBase(el("baseUrl").value);
-  if (!/^https?:\/\/.+/.test(baseUrl)) {
-    setStatus("Informe um endereço começando com http:// ou https://", "bad");
-    return;
-  }
-  await api.storage.local.set({
-    baseUrl,
-    name: el("name").value.trim().slice(0, 20),
-    remindMin: Number(el("remindMin").value) || DEFAULTS.remindMin,
-    afternoonMin: Number(el("afternoonMin").value) || DEFAULTS.afternoonMin,
-    firstAt: Number(el("firstAt").value),
-    teamNotify: el("teamNotify").value === "1",
-    watchMin: Number(el("watchMin").value) || DEFAULTS.watchMin,
-    clickAction: el("clickAction").value === "register" ? "register" : "popup",
-    cupGoal: Math.max(0, Number(el("cupGoal").value) || 0),
+function onSeg(id, handler) {
+  el(id).addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-value]");
+    if (!button) return;
+    paintSeg(id, button.dataset.value);
+    handler(button.dataset.value);
   });
+}
 
-  // avisa o background para reagendar as verificações
-  try {
-    Promise.resolve(api.runtime.sendMessage({ type: "cafe:config" })).catch(
-      () => {},
-    );
-  } catch {
-    /* ignora */
-  }
-  el("open-site").href = baseUrl;
-  setStatus("Configurações salvas ☕", "ok");
-  await refreshGrantBanner();
-});
+/* -------------------------------- conexão -------------------------------- */
 
-el("test").addEventListener("click", async () => {
-  const baseUrl = normalizeBase(el("baseUrl").value);
-  if (!baseUrl) {
-    setStatus("Preencha o endereço do site primeiro.", "bad");
+function setConn(state, text, detail) {
+  el("conn").dataset.state = state;
+  el("conn-text").textContent = text;
+  el("conn-detail").textContent = detail || " ";
+}
+
+let checkSeq = 0;
+
+async function checkConnection(base) {
+  const seq = ++checkSeq;
+  el("baseUrl").classList.remove("invalid");
+  if (!base) {
+    el("grant").hidden = true;
+    setConn("idle", "não configurado", "Cole o endereço do site, ex.: https://cafedafirma.vercel.app");
     return;
   }
-  setStatus("Testando…", "ok");
+  if (!Cafe.isHttpUrl(base)) {
+    el("baseUrl").classList.add("invalid");
+    setConn("bad", "endereço inválido", "Use um endereço começando com https:// (ou http://).");
+    return;
+  }
+  const granted = await Cafe.hasHostAccess(base);
+  if (seq !== checkSeq) return;
+  el("grant").hidden = granted;
+  if (!granted) {
+    setConn("bad", "sem acesso", "Libere o acesso ao site no botão abaixo.");
+    return;
+  }
+
+  setConn("checking", "verificando…", "");
   try {
-    const res = await fetch(`${baseUrl}/api/entries?days=30&cups=1`, {
-      cache: "no-store",
-    });
+    const res = await fetch(`${base}/api/entries?days=30&cups=1`, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const entries = Array.isArray(data.entries) ? data.entries : [];
-    const today = new Date();
-    const todayCount = entries.filter((entry) => {
-      const d = new Date(entry.ts);
-      return (
-        d.getFullYear() === today.getFullYear() &&
-        d.getMonth() === today.getMonth() &&
-        d.getDate() === today.getDate()
+    if (!Array.isArray(data.entries)) throw new Error("não parece o Café da Firma");
+    if (seq !== checkSeq) return;
+    const today = data.entries.filter((entry) => Cafe.sameDay(entry.ts, Date.now())).length;
+    const cups = Array.isArray(data.cups) ? ` · ${data.cups.length} xícaras` : "";
+    if (data.storage === "none") {
+      setConn(
+        "bad",
+        "site sem banco",
+        "O site está sem Redis: cada navegador vê só o próprio histórico. Veja o README do projeto.",
       );
-    }).length;
-    const extra =
-      data.storage === "redis"
-        ? "histórico compartilhado"
-        : "modo local (sem Redis no site)";
-    const cups = Array.isArray(data.cups) ? `${data.cups.length} xícara(s) · ` : "";
-    setStatus(
-      `Conectado! ${entries.length} feita(s) no período · ${todayCount} hoje · ${cups}${extra}`,
-      "ok",
-    );
-  } catch {
-    setStatus(
-      "Não foi possível conectar. Confira o endereço e se o site está no ar.",
-      "bad",
-    );
+      return;
+    }
+    const where = data.storage === "redis" ? "histórico compartilhado" : "arquivo local (desenvolvimento)";
+    setConn("ok", "conectado", `${data.entries.length} feitas em 30 dias${cups} · ${today} hoje · ${where}`);
+  } catch (error) {
+    if (seq !== checkSeq) return;
+    const detail = error instanceof Error ? error.message : String(error);
+    setConn("bad", "sem conexão", `Não encontrei o Café da Firma nesse endereço (${detail}).`);
   }
+}
+
+function renderLive(live, watchMin) {
+  const box = el("live-box");
+  const retry = el("live-retry");
+  const mode = live?.mode || "off";
+  box.dataset.state = mode === "push" && live?.ok ? "push" : mode;
+  retry.hidden = true;
+
+  if (mode === "push" && live?.ok) {
+    el("live-title").textContent = "Ao vivo";
+    el("live-detail").textContent =
+      "O site avisa a extensão na hora em que alguém registra café, xícara ou nota. Ícone, avisos e painel se atualizam sozinhos.";
+    el("watch-help").textContent =
+      "Hoje está ao vivo: esta frequência só vale se o aviso do site falhar.";
+    return;
+  }
+  if (mode === "poll") {
+    el("live-title").textContent = `Atualiza a cada ${watchMin} min`;
+    el("live-detail").textContent = live?.detail
+      ? `Sem o modo ao vivo: ${live.detail}.`
+      : "Sem o modo ao vivo neste navegador.";
+    retry.hidden = Cafe.isFirefox;
+  } else {
+    el("live-title").textContent = "Modo ao vivo";
+    el("live-detail").textContent = "Conecte um site para ativar.";
+  }
+  el("watch-help").textContent =
+    "Cada conferência lê só um número do servidor; o histórico só é baixado quando algo mudou.";
+}
+
+/* --------------------------------- início --------------------------------- */
+
+async function restore() {
+  const config = await Cafe.getConfig();
+  el("baseUrl").value = config.baseUrl;
+  el("name").value = config.name;
+  el("teamNotify").checked = config.teamNotify;
+  el("firstAt").value = String(config.firstAt);
+  el("remindMin").value = String(config.remindMin);
+  el("afternoonMin").value = String(config.afternoonMin);
+  paintSeg("cupGoal", config.cupGoal);
+  paintSeg("clickAction", config.clickAction);
+  paintSeg("watchMin", config.watchMin);
+  el("open-site").href = config.baseUrl || "#";
+
+  const { live } = await api.storage.local.get({ live: null });
+  renderLive(live, config.watchMin);
+  await checkConnection(config.baseUrl);
+}
+
+/* -------------------------------- eventos -------------------------------- */
+
+let urlTimer = null;
+async function commitUrl() {
+  clearTimeout(urlTimer);
+  const base = Cafe.normalizeBase(el("baseUrl").value);
+  const { baseUrl: current } = await api.storage.local.get({ baseUrl: "" });
+  if (base && !Cafe.isHttpUrl(base)) {
+    await checkConnection(base);
+    return;
+  }
+  if (base !== Cafe.normalizeBase(current)) await save({ baseUrl: base });
+  el("open-site").href = base || "#";
+  await checkConnection(base);
+}
+
+el("baseUrl").addEventListener("input", () => {
+  clearTimeout(urlTimer);
+  urlTimer = setTimeout(() => void commitUrl(), 800);
+});
+el("baseUrl").addEventListener("change", () => void commitUrl());
+
+let nameTimer = null;
+el("name").addEventListener("input", () => {
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(() => void save({ name: el("name").value.trim().slice(0, 20) }), 500);
 });
 
-restore();
+el("teamNotify").addEventListener("change", () => void save({ teamNotify: el("teamNotify").checked }));
+for (const id of ["firstAt", "remindMin", "afternoonMin"]) {
+  el(id).addEventListener("change", () => void save({ [id]: Number(el(id).value) }));
+}
+onSeg("cupGoal", (value) => void save({ cupGoal: Number(value) }));
+onSeg("clickAction", (value) => void save({ clickAction: value === "register" ? "register" : "popup" }));
+onSeg("watchMin", (value) => void save({ watchMin: Number(value) }));
 
-// Pedido de permissão tem de ocorrer no clique, sem await antes.
+// Pedido de permissão tem de sair do clique, sem await antes.
 el("grant-btn").addEventListener("click", () => {
-  const pattern = originPattern(normalizeBase(el("baseUrl").value));
+  const pattern = Cafe.originPattern(Cafe.normalizeBase(el("baseUrl").value));
   if (!pattern || !api.permissions?.request) {
-    setStatus(
-      "Abra about:addons → Café da Firma → Permissões e libere o acesso ao site.",
-      "bad",
-    );
+    toast("Abra about:addons → Café da Firma → Permissões e libere o acesso ao site.", "error");
     return;
   }
   api.permissions
     .request({ origins: [pattern] })
-    .then((granted) => {
-      if (granted) {
-        setStatus("Acesso liberado! Agora clique em “Testar conexão”.", "ok");
-        return refreshGrantBanner();
+    .then(async (granted) => {
+      if (!granted) {
+        toast("Permissão não concedida — a extensão não vai conseguir acessar o site.", "error");
+        return;
       }
-      setStatus("Permissão não concedida — a extensão não vai conseguir acessar o site.", "bad");
+      toast("Acesso liberado ☕");
+      await Cafe.send({ type: "cafe:config" });
+      await checkConnection(Cafe.normalizeBase(el("baseUrl").value));
     })
-    .catch(() => {
-      setStatus(
-        "Não foi possível pedir a permissão. Use about:addons → Permissões.",
-        "bad",
-      );
-    });
+    .catch(() => toast("Não foi possível pedir a permissão. Use about:addons → Permissões.", "error"));
 });
 
-// Notificação de teste: ajuda a verificar se o sistema/navegador permite avisos.
+el("live-retry").addEventListener("click", async () => {
+  el("live-retry").disabled = true;
+  const live = await Cafe.send({ type: "cafe:live" });
+  el("live-retry").disabled = false;
+  const config = await Cafe.getConfig();
+  renderLive(live, config.watchMin);
+  if (live?.mode === "push") toast("Modo ao vivo ativado ⚡");
+});
+
+// notificação de teste: confere se o sistema/navegador deixa a extensão avisar
 el("test-notify").addEventListener("click", () => {
   if (!api.notifications?.create) {
-    setStatus("Este navegador não expõe a API de notificações.", "bad");
+    toast("Este navegador não expõe a API de notificações.", "error");
     return;
   }
-  const options = {
-    type: "basic",
-    iconUrl: "icons/icon-128.png",
-    title: "Teste — Café da Firma ☕",
-    message: "Se você está vendo isto, as notificações da extensão funcionam.",
-    priority: 1,
-  };
   try {
-    api.notifications.create(`cafe-test-${Date.now()}`, options, () => {
-      void api.runtime?.lastError;
+    const done = api.notifications.create(`cafe-test-${Date.now()}`, {
+      type: "basic",
+      iconUrl: "icons/icon-128.png",
+      title: "Teste — Café da Firma ☕",
+      message: "Se você está vendo isto, as notificações da extensão funcionam.",
+      priority: 1,
     });
-    setStatus(
-      "Notificação enviada. Se nada aparecer, verifique as permissões de notificação do navegador e o modo “Não perturbe” do sistema.",
-      "ok",
-    );
+    if (done && typeof done.catch === "function") done.catch(() => {});
+    toast("Notificação enviada. Se nada aparecer, confira as permissões do navegador e o “Não perturbe” do sistema.");
   } catch {
-    setStatus("Não foi possível enviar a notificação de teste.", "bad");
+    toast("Não foi possível enviar a notificação de teste.", "error");
   }
 });
+
+// mudanças vindas de fora (popup, site pela ponte, background)
+api.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== "local") return;
+  if (changes.name && document.activeElement !== el("name")) {
+    el("name").value = changes.name.newValue || "";
+  }
+  if (changes.live || changes.watchMin) {
+    const config = await Cafe.getConfig();
+    const { live } = await api.storage.local.get({ live: null });
+    renderLive(live, config.watchMin);
+  }
+  if (changes.baseUrl && document.activeElement !== el("baseUrl")) {
+    el("baseUrl").value = changes.baseUrl.newValue || "";
+    await checkConnection(Cafe.normalizeBase(changes.baseUrl.newValue));
+  }
+});
+
+void restore();

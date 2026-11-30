@@ -1,6 +1,7 @@
 import { redisCommand, redisConfig, redisConfigured } from "@/lib/redis";
 import type { CoffeeEntry } from "@/lib/types";
 import { REDIS_KEYS, listEntriesAndCups, storageKind } from "@/lib/store";
+import { REALTIME_KEYS } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,8 @@ export async function GET() {
     total: null,
     totalCups: null,
     recent: [] as Pick<CoffeeEntry, "ts" | "who">[],
+    rev: null as number | null,
+    liveBrowsers: null as number | null,
     error: null as string | null,
   };
 
@@ -67,6 +70,10 @@ export async function GET() {
       }
     }
     report.recent = parsedRecent;
+
+    // 4) revisão atual e quantos navegadores recebem push ("ao vivo")
+    report.rev = Number((await redisCommand<string | null>(["GET", REDIS_KEYS.rev])) ?? 0);
+    report.liveBrowsers = await redisCommand<number>(["HLEN", REALTIME_KEYS.push]);
   } catch (error) {
     report.error = error instanceof Error ? error.message : String(error);
   }

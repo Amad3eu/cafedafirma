@@ -155,3 +155,20 @@ export async function redisPipeline<T extends unknown[]>(
     return reply?.result;
   }) as T;
 }
+
+/**
+ * Executa comandos de escrita em lote: tenta o `/pipeline` (uma ida ao banco)
+ * e, se o provedor não tiver o endpoint, repete um a um. Os comandos usados
+ * aqui são idempotentes (ZADD/ZREM/HSET...) ou toleram repetição (INCR do
+ * contador de revisão), então reexecutar depois de uma falha parcial é seguro.
+ */
+export async function redisBatch(commands: RedisCommand[]): Promise<unknown[]> {
+  try {
+    return await redisPipeline<unknown[]>(commands);
+  } catch (error) {
+    console.warn("[redis] pipeline falhou, executando um a um:", error);
+    const results: unknown[] = [];
+    for (const command of commands) results.push(await redisCommand(command));
+    return results;
+  }
+}

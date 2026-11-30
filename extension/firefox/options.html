@@ -2,173 +2,204 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <title>Café da Firma — Configurações</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Café da Firma — configurações</title>
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <img src="icons/icon-48.png" alt="" width="40" height="40" />
+    <div class="page">
+      <header class="page-head">
+        <img src="icons/icon-48.png" alt="" width="44" height="44" />
         <div>
           <h1>Café da Firma</h1>
-          <p>Configurações da extensão</p>
+          <p>Configurações da extensão · tudo é salvo na hora</p>
         </div>
+        <span id="saved" class="saved" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+          Salvo
+        </span>
       </header>
 
-      <form id="form">
-        <label>
-          <span>Endereço do site</span>
-          <input
-            id="baseUrl"
-            type="url"
-            placeholder="https://cafe-da-firma.vercel.app"
-            spellcheck="false"
-            required
-          />
-          <small>Sem barra no final. Ex.: https://cafe-da-firma.vercel.app</small>
-        </label>
+      <!-- conexão -->
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Conexão</h2>
+            <p>O site da sua equipe. Baixando a extensão pelo site, isto já vem preenchido.</p>
+          </div>
+          <span id="conn" class="status-chip" data-state="idle"><i aria-hidden="true"></i><span id="conn-text">—</span></span>
+        </header>
 
-        <label>
-          <span>Seu nome (opcional)</span>
-          <input id="name" type="text" maxlength="20" placeholder="Ex.: Ana" />
-          <small>Aparece ao lado dos cafés que você registrar.</small>
+        <label class="field">
+          <span class="label">Endereço do site</span>
+          <input id="baseUrl" type="url" placeholder="https://cafedafirma.vercel.app" spellcheck="false" autocomplete="url" />
         </label>
+        <p id="conn-detail" class="help">&nbsp;</p>
 
-        <label>
-          <span>Avisar depois de (manhã, antes das 13h)</span>
-          <select id="remindMin">
-            <option value="60">1 hora</option>
-            <option value="120">2 horas</option>
-            <option value="180">3 horas</option>
-            <option value="240">4 horas</option>
-            <option value="300">5 horas</option>
-            <option value="360">6 horas</option>
-          </select>
-          <small>Notificação quando o último café passar desse tempo.</small>
-        </label>
-
-        <label>
-          <span>Avisar depois de (tarde, a partir das 13h)</span>
-          <select id="afternoonMin">
-            <option value="60">1 hora</option>
-            <option value="120">2 horas</option>
-            <option value="180">3 horas</option>
-            <option value="240">4 horas</option>
-            <option value="300">5 horas</option>
-            <option value="360">6 horas</option>
-          </select>
-          <small>Intervalo maior à tarde, quando o ritmo de café costuma cair.</small>
-        </label>
-
-        <label>
-          <span>Avisar o primeiro café do dia a partir de</span>
-          <select id="firstAt">
-            <option value="-1">Não avisar</option>
-            <option value="7">7h</option>
-            <option value="8">8h</option>
-            <option value="9">9h</option>
-            <option value="10">10h</option>
-            <option value="11">11h</option>
-          </select>
-          <small>Se ninguém registrou café até essa hora, a extensão lembra.</small>
-        </label>
-
-        <label>
-          <span>Avisar quando um colega registrar café</span>
-          <select id="teamNotify">
-            <option value="1">Sim</option>
-            <option value="0">Não</option>
-          </select>
-          <small
-            >Mostra “Fulano fez café” na notificação e no popup. Usa o seu nome
-            acima para não avisar de você mesmo.</small
-          >
-        </label>
-
-        <label>
-          <span>Meta de xícaras por dia</span>
-          <select id="cupGoal">
-            <option value="0">Sem meta</option>
-            <option value="2">2 xícaras</option>
-            <option value="3">3 xícaras</option>
-            <option value="4">4 xícaras</option>
-            <option value="5">5 xícaras</option>
-            <option value="6">6 xícaras</option>
-            <option value="8">8 xícaras</option>
-          </select>
-          <small
-            >O painel mostra “você: 2/4” e avisa quando passar da meta. Só vale
-            para as xícaras que você registra com “Tomei um café”.</small
-          >
-        </label>
-
-        <label>
-          <span>Clique no ícone da extensão</span>
-          <select id="clickAction">
-            <option value="popup">Abrir o painel</option>
-            <option value="register">Registrar café na hora (1 clique)</option>
-          </select>
-          <small
-            >Com “registrar na hora”, um clique no ícone grava o café. O painel
-            continua disponível no botão direito do ícone (ou Alt+Shift+P).</small
-          >
-        </label>
-
-        <label>
-          <span>Verificar novidades a cada</span>
-          <select id="watchMin">
-            <option value="1">1 minuto (mais ágil, mais consultas)</option>
-            <option value="2">2 minutos (recomendado)</option>
-            <option value="5">5 minutos (economiza consultas)</option>
-          </select>
-          <small
-            >É o intervalo em que o ícone e os avisos de equipe são
-            atualizados.</small
-          >
-        </label>
-
-        <div id="grant" class="grant" hidden>
-          <p>
-            <strong>Permissão de acesso ao site pendente</strong><br />
-            O Firefox não libera isso automaticamente. Clique no botão para
-            autorizar.
-          </p>
-          <button type="button" id="grant-btn">Permitir acesso ao site</button>
+        <div id="grant" class="notice" hidden>
+          <div>
+            <strong>Falta liberar o acesso ao site</strong>
+            <p>O Firefox não libera sozinho. Sem isso a extensão não consegue buscar os cafés.</p>
+          </div>
+          <button type="button" id="grant-btn" class="btn btn-primary">Permitir acesso</button>
         </div>
 
-        <div class="actions">
-          <button type="submit" class="primary">Salvar</button>
-          <button type="button" id="test" class="ghost">Testar conexão</button>
-          <button type="button" id="test-notify" class="ghost">
-            Testar notificação
-          </button>
-          <a id="open-site" class="ghost link" href="#" target="_blank" rel="noreferrer"
-            >Abrir site ↗</a
-          >
+        <div class="live-box" id="live-box">
+          <div class="live-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z" /></svg>
+          </div>
+          <div>
+            <strong id="live-title">Modo ao vivo</strong>
+            <p id="live-detail">—</p>
+          </div>
+          <button type="button" id="live-retry" class="btn btn-ghost btn-sm" hidden>Tentar de novo</button>
         </div>
 
-        <p id="status" class="status" hidden></p>
-      </form>
+        <div class="row-actions">
+          <a id="open-site" class="btn btn-ghost" href="#" target="_blank" rel="noreferrer">Abrir o site ↗</a>
+          <button type="button" id="test-notify" class="btn btn-ghost">Testar notificação</button>
+        </div>
+      </section>
 
-      <p class="hint">
-        <strong>Atalhos:</strong> <kbd>Alt+Shift+C</kbd> registra um café,
-        <kbd>Alt+Shift+T</kbd> registra que você <em>tomou</em> um café (e
-        pergunta como estava) e <kbd>Alt+Shift+P</kbd> abre o painel (pode ser
-        trocado em <code>chrome://extensions/shortcuts</code> ou
-        <code>about:addons</code> → engrenagem → Gerenciar atalhos).<br />
-        Botão direito no ícone: registrar, tomei um café, abrir painel e
-        configurar. Clique com o botão direito → “Fixar” deixa o ícone sempre
-        visível.
-      </p>
+      <!-- você -->
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Você</h2>
+            <p>O nome identifica seus cafés e conta as suas xícaras. Fica igual ao do site neste navegador.</p>
+          </div>
+        </header>
+        <label class="field">
+          <span class="label">Seu nome</span>
+          <input id="name" type="text" maxlength="20" placeholder="Ex.: Ana" autocomplete="given-name" />
+        </label>
+        <div class="field">
+          <span class="label">Meta de xícaras por dia</span>
+          <div class="seg" id="cupGoal" role="radiogroup" aria-label="Meta de xícaras">
+            <button type="button" data-value="0">sem meta</button>
+            <button type="button" data-value="2">2</button>
+            <button type="button" data-value="3">3</button>
+            <button type="button" data-value="4">4</button>
+            <button type="button" data-value="5">5</button>
+            <button type="button" data-value="6">6</button>
+            <button type="button" data-value="8">8</button>
+          </div>
+          <small class="help">O painel mostra “suas: 2/4” e fica âmbar quando passa da meta.</small>
+        </div>
+      </section>
 
-      <p class="hint">
-        <strong>Código aberto:</strong> o site e a extensão estão em
-        <a href="https://github.com/Amad3eu/cafedafirma" target="_blank" rel="noreferrer"
-          >github.com/Amad3eu/cafedafirma</a
-        >. Ideias e problemas são bem-vindos nas issues.
-      </p>
+      <!-- avisos -->
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Avisos</h2>
+            <p>Notificações do sistema, mesmo com o navegador minimizado.</p>
+          </div>
+        </header>
+
+        <div class="toggle-row">
+          <div>
+            <strong>Colega passou café</strong>
+            <small>“Ana passou café ☕”, com um botão para contar a sua xícara.</small>
+          </div>
+          <label class="switch">
+            <input id="teamNotify" type="checkbox" />
+            <span aria-hidden="true"></span>
+            <span class="sr">Avisar quando um colega registrar café</span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <strong>Primeiro café do dia</strong>
+            <small>Se ninguém registrou nada até esse horário.</small>
+          </div>
+          <select id="firstAt" aria-label="Avisar o primeiro café a partir de">
+            <option value="-1">desligado</option>
+            <option value="7">a partir das 7h</option>
+            <option value="8">a partir das 8h</option>
+            <option value="9">a partir das 9h</option>
+            <option value="10">a partir das 10h</option>
+            <option value="11">a partir das 11h</option>
+          </select>
+        </div>
+
+        <div class="grid2">
+          <label class="field">
+            <span class="label">Lembrar de passar outro, de manhã</span>
+            <select id="remindMin">
+              <option value="60">depois de 1 hora</option>
+              <option value="120">depois de 2 horas</option>
+              <option value="180">depois de 3 horas</option>
+              <option value="240">depois de 4 horas</option>
+              <option value="300">depois de 5 horas</option>
+              <option value="360">depois de 6 horas</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">À tarde (a partir das 13h)</span>
+            <select id="afternoonMin">
+              <option value="60">depois de 1 hora</option>
+              <option value="120">depois de 2 horas</option>
+              <option value="180">depois de 3 horas</option>
+              <option value="240">depois de 4 horas</option>
+              <option value="300">depois de 5 horas</option>
+              <option value="360">depois de 6 horas</option>
+            </select>
+          </label>
+        </div>
+        <small class="help">O anel do painel enche nesse tempo: verde, âmbar e vermelho quando é hora de passar outro.</small>
+      </section>
+
+      <!-- ícone -->
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Ícone e atualização</h2>
+          </div>
+        </header>
+        <div class="field">
+          <span class="label">Clique no ícone da extensão</span>
+          <div class="seg seg--wide" id="clickAction" role="radiogroup" aria-label="Clique no ícone">
+            <button type="button" data-value="popup">Abre o painel</button>
+            <button type="button" data-value="register">Registra o café na hora</button>
+          </div>
+          <small class="help">Com “registra na hora”, o painel continua no botão direito do ícone ou em Alt+Shift+P.</small>
+        </div>
+        <div class="field" id="watch-field">
+          <span class="label">Sem o modo ao vivo, conferir novidades a cada</span>
+          <div class="seg" id="watchMin" role="radiogroup" aria-label="Frequência">
+            <button type="button" data-value="1">1 min</button>
+            <button type="button" data-value="2">2 min</button>
+            <button type="button" data-value="5">5 min</button>
+          </div>
+          <small class="help" id="watch-help">Cada conferência lê só um número do servidor; o histórico só é baixado quando algo mudou.</small>
+        </div>
+      </section>
+
+      <section class="card card--muted">
+        <h2>Atalhos</h2>
+        <ul class="keys">
+          <li><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd> registra que você fez café</li>
+          <li><kbd>Alt</kbd><kbd>Shift</kbd><kbd>T</kbd> conta uma xícara e pergunta a nota</li>
+          <li><kbd>Alt</kbd><kbd>Shift</kbd><kbd>P</kbd> abre o painel</li>
+        </ul>
+        <p class="help">
+          Dá para trocar em <code>chrome://extensions/shortcuts</code> ou em
+          <code>about:addons</code> → engrenagem → Gerenciar atalhos. Botão direito no ícone:
+          fiz café, tomei um café, painel e configurações.
+        </p>
+        <p class="help">
+          Código aberto em
+          <a href="https://github.com/Amad3eu/cafedafirma" target="_blank" rel="noreferrer">github.com/Amad3eu/cafedafirma</a>.
+          Ideias e problemas são bem-vindos nas issues.
+        </p>
+      </section>
     </div>
 
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="shared.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
