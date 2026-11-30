@@ -30,7 +30,7 @@ Feito com **Next.js 16 (App Router) + React 19 + Tailwind CSS 4**, pronto para h
 - **Exportar CSV** — baixa todo o histórico (`;` como separador, abre direto no Excel em pt-BR).
 - **Funciona offline / sem banco** — se não houver banco configurado, o histórico fica no `localStorage` do navegador e o app avisa isso na tela.
 - **Migração automática** — quando o banco é conectado, o app oferece importar para o histórico compartilhado os cafés que estavam salvos só no navegador (ou descartá-los).
-- **Extensão de navegador** — registra o café sem abrir o site (clique no ícone, menu de contexto ou `Alt+Shift+C`), mostra o último café + contador do dia, avisa por notificação quando o intervalo passa, lembra o primeiro café do dia e avisa quando um colega registra (ex.: “Amadeu fez café ☕”).
+- **Extensão de navegador, ao vivo** — registra o café sem abrir o site (botão "Fiz café", clique no ícone, menu de contexto ou `Alt+Shift+C`), mostra há quanto tempo o café está no bule, avisa quando o intervalo passa, lembra o primeiro café do dia e avisa **na hora** quando um colega registra (“Ana passou café ☕”), por push do próprio site. Baixada pelo site, já vem conectada a ele.
 
 ### Xícaras e notas (quem toma o café) — novo na 1.7
 
@@ -135,6 +135,7 @@ Pronto: o selo no topo do site passa de *"só neste navegador"* para **"comparti
 | `<PREFIXO>_URL` / `<PREFIXO>_TOKEN` | não | qualquer prefixo customizado da integração |
 | `CAFE_FILE_STORE=1` | não | força salvar em arquivo mesmo em produção (só use em servidor próprio) |
 | `PRIVACY_CONTACT` | não | e-mail exibido na página `/privacidade` (padrão: `privacidade@cafedafirma.local`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | não | chaves do modo ao vivo da extensão. Sem elas o site gera um par na primeira vez e guarda no Redis (`cafe:vapid`). O comando para gerar está no `.env.example` |
 
 > O app detecta automaticamente o par certo: procura primeiro os nomes conhecidos e,
 > se não achar, varre o ambiente atrás de uma variável `*_URL` apontando para o Upstash
@@ -147,7 +148,7 @@ Veja `.env.example`.
 
 ## 🧩 Extensão do navegador
 
-O código está em `extension/chrome` (fonte da verdade) e `extension/firefox` (cópia automática; só o `manifest.json` é próprio). **Edite apenas em `chrome/`** e rode `npm run build:ext` — ele copia os arquivos compartilhados, regenera os ícones e empacota. A CI e o `npm test` falham se as duas pastas divergirem. Os zips prontos ficam em `public/` e também são baixados pelo próprio site, no card **"Extensão para o navegador"**.
+O código está em `extension/chrome` (fonte da verdade) e `extension/firefox` (cópia automática; só o `manifest.json` é próprio). **Edite apenas em `chrome/`** e rode `npm run build:ext` — ele copia os arquivos compartilhados, regenera os ícones e empacota. A CI e o `npm test` falham se as duas pastas divergirem. Os zips base ficam em `public/`; o card **"Extensão para o navegador"** do site entrega uma cópia deles com o endereço do site dentro (`/api/extension`), então quem baixa por lá não precisa configurar nada.
 
 - `public/extensao-cafe-chrome.zip`
 - `public/extensao-cafe-firefox.zip`
@@ -164,25 +165,31 @@ npm run build:ext
 2. Abra `chrome://extensions` (ou `edge://extensions`).
 3. Ligue o **Modo do desenvolvedor** (canto superior direito).
 4. Clique em **Carregar sem compactação** e escolha a pasta descompactada.
-5. Clique no ícone da extensão → **⚙ Configurações** → cole o endereço do seu site (ex.: `https://cafe-da-firma.vercel.app`) → **Salvar** → **Testar conexão**.
+5. Pronto. Baixada pelo site, ela já vem conectada e entra no modo **ao vivo** sozinha (o primeiro registro no serviço de push do Chrome leva uns 30 s). Se você baixou o zip do repositório, o painel pede o endereço e, se o site estiver aberto numa aba, oferece **"Conectar a este site"**.
 
 ### Instalar no Firefox
 
 1. Baixe `extensao-cafe-firefox.zip` e descompacte.
 2. Abra `about:debugging#/runtime/this-firefox`.
 3. **Carregar complemento temporário** → selecione o `manifest.json` da pasta.
-4. Nas opções da extensão, cole o endereço do site e salve.
+4. Abra o painel e clique em **Permitir acesso** (o Firefox pede uma vez). Baixada pelo site, o endereço já vem preenchido.
 
 > No Firefox, complementos carregados assim são temporários (desaparecem ao fechar o navegador). Para uso fixo da equipe, publique na [AMO](https://addons.mozilla.org/developers/) (a extensão já tem `id` e `strict_min_version` definidos) ou instale em cada máquina.
 
 ### O que a extensão faz
 
-- **Popup**: último café + "há quanto tempo" + nota da feita + sugestão de quem faz o próximo, aviso laranja quando passou do intervalo, botão **Registrar café agora**, botão **Tomei um café** (com as estrelas "como estava o café?"), métricas de feitas / xícaras / você / nota, quem fez e quem tomou hoje, lista dos cafés do dia com xícaras e nota por feita, e atalho para o site e para o repositório.
+| Equipe | Modo escuro | Como estava o café? |
+| --- | --- | --- |
+| ![Equipe](docs/preview-popup-equipe.png) | ![Escuro](docs/preview-popup-escuro.png) | ![Nota](docs/preview-popup-nota.png) |
+
+- **Ao vivo**: cada café, xícara ou nota registrada em qualquer lugar chega na hora. O site manda um push vazio para as extensões inscritas (Chrome e Edge) e elas atualizam ícone, notificação, painel e as abas abertas do site. No Firefox, que não recebe push em extensões, ela confere a cada minuto (e a cada 10 s com o painel aberto). O selo no topo do painel diz qual dos dois está valendo.
+- **Popup**: anel que enche conforme o café envelhece (verde, âmbar e vermelho quando é hora de passar outro), quem fez e a nota da feita, sugestão de quem passa o próximo, botões **Fiz café** e **Tomei um café** (a nota aparece como folha no rodapé), números do dia com a meta de xícaras, e as abas **Cafés de hoje** (linha do tempo) e **Equipe** (quem fez e quem tomou). Abre na hora com os últimos dados e cabe nos 600 px do Chrome.
+- **Site e extensão juntos**: no mesmo navegador, os dois se avisam na hora e usam o mesmo nome. O site mostra "ao vivo" no topo e "conectada" no card da extensão.
 - **Modo escuro** automático no popup e nas opções, seguindo o tema do sistema.
-- **Badge no ícone**: número de feitas de hoje.
-- **Notificações**: intervalo (manhã/tarde), primeiro café do dia, "colega fez café" e, ao registrar uma xícara pelo atalho ou menu, "como estava o café?" com botões 👍 (nota 4) / 👎 (nota 2).
+- **Badge no ícone**: número de feitas de hoje, em vermelho quando passou do intervalo.
+- **Notificações**: intervalo (manhã/tarde), primeiro café do dia, "colega passou café" (com o botão **Tomei um café**) e, ao registrar uma xícara pelo atalho ou menu, "como estava o café?" com botões 👍 (nota 4) / 👎 (nota 2).
 - **Atalhos**: `Alt+Shift+C` registra a feita, `Alt+Shift+T` registra que você tomou um café, `Alt+Shift+P` abre o painel.
-- **Opções**: endereço do site, seu nome, intervalos do aviso, primeiro café do dia, aviso de colega, meta de xícaras por dia, ação do clique no ícone, frequência de verificação, teste de conexão e de notificação.
+- **Configurações**: salvam sozinhas e mostram o estado da conexão e do modo ao vivo. Endereço do site, seu nome, meta de xícaras, avisos, clique no ícone e frequência sem push.
 
 ---
 
@@ -206,7 +213,15 @@ Todas as rotas aceitam CORS (`Access-Control-Allow-Origin: *`), para a extensão
 }
 ```
 
-`storage` pode ser `redis` (compartilhado), `file` (dev) ou `none` (sem banco → o app usa o navegador). `cups` só vem com `cups=1` — é uma única leitura no banco (pipeline), e é o que o site e a extensão usam.
+`storage` pode ser `redis` (compartilhado), `file` (dev) ou `none` (sem banco → o app usa o navegador). `cups` só vem com `cups=1` — é uma única leitura no banco (pipeline), e é o que o site e a extensão usam. Com `cups=1` vem também `rev`, a revisão dos dados naquele momento.
+
+### `GET /api/rev`
+
+```json
+{ "storage": "redis", "rev": 1284 }
+```
+
+Número que sobe a cada escrita (feita ou xícara criada, alterada ou removida). O site confere a cada 10 s e só baixa o histórico quando ele muda.
 
 ### `POST /api/entries`
 
@@ -254,9 +269,17 @@ Define a nota (ou remove, com `"rating": null`). Aceita também `note`. Responde
 { "storage": "redis", "removed": true }
 ```
 
+### `GET` / `POST` / `DELETE /api/push`
+
+`GET` devolve `{ "enabled": true, "publicKey": "..." }`, a chave VAPID que a extensão usa para se inscrever. `POST { "endpoint", "who"?, "browser"? }` guarda a inscrição (só aceita os serviços de push do Chrome, Edge, Firefox e Safari, até 200 navegadores). `DELETE ?endpoint=` remove. Depois de qualquer escrita, o servidor manda um push **vazio** para todas as inscrições e apaga as que o serviço diz terem vencido.
+
+### `GET /api/extension?browser=chrome|firefox`
+
+O zip da extensão com um `config.json` contendo o endereço do site. É o que os botões de download do site usam.
+
 ### `GET /api/health`
 
-Diagnóstico do armazenamento sem expor segredos: variável detectada, host, teste de escrita/leitura, `total` (feitas), `totalCups`, `visibleToApp` e `visibleCups`.
+Diagnóstico do armazenamento sem expor segredos: variável detectada, host, teste de escrita/leitura, `total` (feitas), `totalCups`, `visibleToApp`, `visibleCups`, `rev` e `liveBrowsers` (quantos navegadores recebem push).
 
 Exemplo rápido com curl:
 
@@ -277,6 +300,9 @@ cafedafirma/
 ├─ app/
 │  ├─ api/entries/route.ts   # GET (com ?cups=1) / POST / DELETE das feitas
 │  ├─ api/cups/route.ts      # GET / POST / PATCH / DELETE das xícaras e notas
+│  ├─ api/rev/route.ts       # revisão dos dados (detecta mudanças barato)
+│  ├─ api/push/route.ts      # chave VAPID e inscrições do modo ao vivo
+│  ├─ api/extension/route.ts # zip da extensão já conectada a este site
 │  ├─ api/health/route.ts    # diagnóstico da persistência
 │  ├─ manifest.ts            # web app manifest (site instalável)
 │  ├─ privacidade/page.tsx   # política de privacidade (LGPD)
@@ -302,17 +328,23 @@ cafedafirma/
 │  ├─ stats.ts               # agregações puras (notas, rankings, períodos) — testadas
 │  ├─ api.ts                 # helpers das rotas (CORS, validação) — testados
 │  ├─ client-store.ts        # fetch + fallback localStorage + settings
+│  ├─ live.ts                # avisos entre abas e com a extensão (ponte)
+│  ├─ realtime.ts            # chaves VAPID, inscrições e disparo do push
+│  ├─ webpush.ts             # JWT VAPID (ES256) e lista de serviços de push — testado
+│  ├─ zip.ts                 # acrescenta config.json ao zip da extensão — testado
+│  ├─ site.ts                # endereço público a partir dos cabeçalhos
 │  ├─ format.ts              # datas, horas, "há x min", rótulos — testado
 │  ├─ constants.ts           # DAY, URL do repositório, janelas de tempo
 │  └─ types.ts               # CoffeeEntry (feita), CupEntry (xícara), Rating
 ├─ tests/                    # node --test (via tsx)
 ├─ extension/
-│  ├─ chrome/                # fonte da verdade: manifest MV3 + popup + options + background
+│  ├─ chrome/                # fonte da verdade: manifest MV3, popup, opções, background,
+│  │                         # shared.js (funções comuns) e bridge.js (ponte com o site)
 │  └─ firefox/               # cópia gerada por build:ext; só o manifest é próprio
 ├─ public/                   # zips das extensões + ícone
 ├─ scripts/                  # ícones, dados de exemplo, empacotamento da extensão
 ├─ docs/                     # guia da extensão/sistema e capturas
-└─ data/                     # (dev) entries.json e cups.json — não vão para o git
+└─ data/                     # (dev) feitas, xícaras, revisão e chaves — não vão para o git
 ```
 
 ---
@@ -323,7 +355,7 @@ cafedafirma/
 - O app guarda no máximo **12 meses** de histórico (limpeza automática no Redis).
 - Horários usam o **fuso do navegador** de quem registra/visualiza.
 - As xícaras e notas são por **nome digitado**, sem login — a mesma confiança do resto do app.
-- Ideias para depois: tipos de café (expresso, coado...), "quem faz o próximo" (rodízio), relatório mensal por e-mail/Slack e login opcional.
+- Ideias para depois: tipos de café (expresso, coado...), relatório mensal por e-mail/Slack, aviso ao vivo também no site sem a extensão e login opcional.
 
 Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Sugestões e problemas: [issues do repositório](https://github.com/Amad3eu/cafedafirma/issues).
 

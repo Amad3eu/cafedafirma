@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { BREW_MAX_AGE, DAY } from "@/lib/constants";
 import { activeBrewAt } from "@/lib/stats";
+import { announceChange } from "@/lib/realtime";
 import { isRating, type CupEntry, type CupsResponse } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -79,6 +80,7 @@ export async function POST(request: Request) {
     };
 
     await addCup(cup);
+    announceChange();
     return json({ storage: kind, cup });
   } catch (error) {
     console.error("[api/cups] POST", error);
@@ -114,6 +116,7 @@ export async function PATCH(request: Request) {
   try {
     const cup = await updateCup(id, patch);
     if (!cup) return json({ error: "Xícara não encontrada." }, 404);
+    announceChange();
     return json({ storage: kind, cup });
   } catch (error) {
     console.error("[api/cups] PATCH", error);
@@ -133,6 +136,7 @@ export async function DELETE(request: Request) {
 
   try {
     const removed = await removeCup(id);
+    if (removed) announceChange();
     return json({ storage: kind, removed });
   } catch (error) {
     console.error("[api/cups] DELETE", error);

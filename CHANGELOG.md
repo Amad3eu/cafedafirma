@@ -3,7 +3,61 @@
 Todas as mudanças relevantes do site e da extensão. O número de versão é o mesmo
 para os dois (`package.json` e `extension/*/manifest.json`).
 
-## [Não lançado]
+## [1.9.0] — 2026-11-29
+
+### Ao vivo
+- **Registrou, apareceu.** Toda escrita (café, xícara, nota, remoção) sobe
+  um contador de revisão no servidor e dispara um *push* vazio para as
+  extensões inscritas. No Chrome e no Edge a extensão acorda na hora,
+  atualiza o ícone, mostra "Ana passou café ☕" e repassa para as abas
+  abertas do site. Testado no Google Chrome: de um registro em outro
+  computador até o ícone, 1 a 3 s.
+- **Sem configurar nada.** As chaves VAPID do push são geradas uma vez e
+  guardadas no próprio Redis (`cafe:vapid`); `VAPID_PUBLIC_KEY` e
+  `VAPID_PRIVATE_KEY` continuam opcionais. Inscrições ficam em `cafe:push`
+  (só o endpoint, sem dados pessoais) e as vencidas são apagadas sozinhas.
+- **Site e extensão no mesmo navegador conversam direto**, por um content
+  script (`bridge.js`) registrado só no endereço do site: clicar em
+  "Registrar café" no site atualiza o ícone em ~0,2 s, e o site mostra
+  "ao vivo" no topo e "conectada" no cartão da extensão.
+- **Site mais esperto para conferir:** em vez de baixar o histórico a cada
+  20 s, lê `GET /api/rev` (um número) a cada 10 s e só baixa tudo quando
+  ele muda. Abas do site se avisam por `BroadcastChannel`.
+- **Firefox e navegadores sem push** conferem a revisão a cada minuto em
+  segundo plano e a cada 10 s com o painel aberto.
+
+### Conexão automática
+- **A extensão já vem conectada.** Os botões de download do site passaram a
+  usar `GET /api/extension?browser=chrome|firefox`, que devolve o zip com um
+  `config.json` contendo o endereço do site. Ao instalar, a extensão lê esse
+  arquivo e pula o passo de colar a URL.
+- **Primeiro uso sem digitar:** se o site estiver aberto em alguma aba, o
+  painel oferece "Conectar a este site".
+- **Nome sincronizado** entre o site e a extensão do mesmo navegador; quem
+  não tem nome adota o do outro. No painel, "Quem é você?" sugere os nomes
+  que já aparecem no histórico.
+- **Configurações salvam sozinhas** e mostram o estado da conexão e do modo
+  ao vivo; saíram os botões "Salvar" e "Testar conexão".
+
+### Extensão repaginada
+- **Popup novo:** anel que enche conforme o café envelhece (verde, âmbar,
+  vermelho na hora de passar outro), botões lado a lado "Fiz café" e "Tomei
+  um café", números do dia com medidor da meta, abas "Cafés de hoje" (linha
+  do tempo) e "Equipe" (avatares com fez/tomou), indicador "ao vivo" e a
+  nota como folha no rodapé. Abre na hora com o último snapshot e se
+  atualiza sozinho com o painel aberto. Todos os estados cabem nos 600 px do
+  Chrome.
+- **Configurações novas:** seções (Conexão, Você, Avisos, Ícone e
+  atualização, Atalhos), chaves e controles segmentados, modo escuro.
+- Notificação "Ana passou café" ganhou o botão **"Tomei um café"**; o ícone
+  fica vermelho quando passou do intervalo.
+- `shared.js` reúne o que background, popup e opções repetiam.
+
+### Correções
+- O alarme era recriado a cada despertar do service worker, então a
+  frequência escolhida nas opções não valia; agora só é criado se faltar.
+- O Chrome recente também expõe `browser`, e a extensão se achava no
+  Firefox (sumiam os botões das notificações).
 
 ### Manutenção
 - Capturas de tela em `docs/` recomprimidas sem perda com oxipng: de 3,4 MB

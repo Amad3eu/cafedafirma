@@ -50,6 +50,14 @@ export type EntriesResponse = {
   entries: CoffeeEntry[];
   /** presente quando a consulta pede `?cups=1` */
   cups?: CupEntry[];
+  /** revisão dos dados no momento da leitura (presente com `?cups=1`) */
+  rev?: number;
+};
+
+/** `GET /api/rev`: só o número da revisão, para conferir se algo mudou. */
+export type RevisionResponse = {
+  storage: StorageKind;
+  rev: number;
 };
 
 export type CupsResponse = {

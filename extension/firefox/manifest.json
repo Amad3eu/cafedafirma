@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Café da Firma",
-  "version": "1.8.1",
-  "description": "Registre a feita do café, conte suas xícaras e avalie o café, em um clique, sem abrir o site.",
+  "version": "1.9.0",
+  "description": "Registre a feita do café e suas xícaras em um clique. Ao vivo: avisa na hora em que alguém da equipe passa café.",
   "browser_specific_settings": {
     "gecko": {
       "id": "cafe-da-firma@extensao.local",
@@ -21,7 +21,8 @@
     "storage",
     "notifications",
     "alarms",
-    "contextMenus"
+    "contextMenus",
+    "scripting"
   ],
   "host_permissions": [
     "http://*/*",
@@ -49,6 +50,7 @@
   },
   "background": {
     "scripts": [
+      "shared.js",
       "background.js"
     ]
   },

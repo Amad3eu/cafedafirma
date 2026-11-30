@@ -14,6 +14,7 @@ import {
   readJson,
 } from "@/lib/api";
 import { DAY } from "@/lib/constants";
+import { announceChange } from "@/lib/realtime";
 import type { CoffeeEntry, EntriesResponse } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -42,8 +43,8 @@ export async function GET(request: Request) {
   try {
     const since = Date.now() - days * DAY;
     if (withCups) {
-      const { entries, cups } = await listEntriesAndCups(since);
-      const body: EntriesResponse = { storage: kind, entries, cups };
+      const { entries, cups, rev } = await listEntriesAndCups(since);
+      const body: EntriesResponse = { storage: kind, entries, cups, rev };
       return json(body);
     }
     const entries = await listEntries(since);
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
 
   try {
     await addEntry(entry);
+    announceChange();
     return json({ storage: kind, entry });
   } catch (error) {
     console.error("[api/entries] POST", error);
@@ -94,6 +96,7 @@ export async function DELETE(request: Request) {
 
   try {
     const removed = await removeEntry(id);
+    if (removed) announceChange();
     return json({ storage: kind, removed });
   } catch (error) {
     console.error("[api/entries] DELETE", error);

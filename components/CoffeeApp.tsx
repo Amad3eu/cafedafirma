@@ -42,6 +42,7 @@ import {
   clearLocalEntries,
   deleteCup,
   deleteEntry,
+  fetchRevision,
   loadEntries,
   loadName,
   loadSettings,
@@ -53,6 +54,7 @@ import {
   saveName,
   saveSettings,
 } from "@/lib/client-store";
+import { type ExtensionInfo, announceName, subscribeLive } from "@/lib/live";
 import StatCard from "./StatCard";
 import DayChart, { type DayPoint } from "./DayChart";
 import HourChart, { type HourPoint } from "./HourChart";
@@ -83,6 +85,8 @@ const RANKING_DAYS = 30;
 const REMIND_OPTIONS = [60, 120, 180, 240, 300, 360];
 /** por quanto tempo a pergunta "como estava o café?" fica na tela */
 const RATE_PROMPT_MS = 30 * 60_000;
+/** com a aba visível, confere a revisão do servidor a cada 10 s (uma leitura barata) */
+const REVISION_POLL_MS = 10_000;
 
 type Toast = {
   kind: "success" | "error";
@@ -115,8 +119,13 @@ export default function CoffeeApp({
   const [syncing, setSyncing] = useState(false);
   const [promptCup, setPromptCup] = useState<{ id: string; until: number } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [extension, setExtension] = useState<ExtensionInfo | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nameInput = useRef<HTMLInputElement | null>(null);
+  /** revisão dos dados na tela; quando o servidor tem outra, busca de novo */
+  const revRef = useRef<number | null>(null);
+  const nameRef = useRef("");
+  const nameAnnounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* ------------------------------------------------------------- */
   /* Carga inicial                                                  */
@@ -124,6 +133,7 @@ export default function CoffeeApp({
 
   const refresh = useCallback(async () => {
     const snapshot = await loadEntries(HISTORY_DAYS);
+    revRef.current = snapshot.rev;
     setMode(snapshot.mode);
     setEntries(snapshot.entries);
     setCups(snapshot.cups);
@@ -165,24 +175,58 @@ export default function CoffeeApp({
     return () => clearInterval(clock);
   }, [refresh]);
 
-  // Em modo compartilhado, busca novidades dos colegas periodicamente.
-  // Só consulta com a aba visível, para economizar comandos do Redis.
+  // Em modo compartilhado, confere a revisão do servidor a cada 10 s (só com a
+  // aba visível) e baixa o histórico apenas quando ela mudou: uma leitura de um
+  // número em vez de duas leituras de conjunto a cada consulta.
   useEffect(() => {
     if (mode !== "shared") return;
+    let stopped = false;
 
-    const tick = () => {
-      if (document.visibilityState === "visible") void refresh();
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      const rev = await fetchRevision();
+      if (stopped) return;
+      if (rev === null || rev !== revRef.current) void refresh();
     };
 
-    const poll = setInterval(tick, 20_000);
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("focus", tick);
+    const poll = setInterval(() => void tick(), REVISION_POLL_MS);
+    const onVisible = () => void tick();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
+      stopped = true;
       clearInterval(poll);
-      document.removeEventListener("visibilitychange", tick);
-      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
   }, [mode, refresh]);
+
+  useEffect(() => {
+    nameRef.current = name;
+  }, [name]);
+
+  // Na hora: outra aba gravou (BroadcastChannel) ou a extensão deste
+  // navegador recebeu um push do servidor (ponte). Também troca o nome com a
+  // extensão: quem não tem nome adota o do outro.
+  useEffect(() => {
+    return subscribeLive(
+      (event) => {
+        if (event.kind === "changed") {
+          if (event.rev === null || event.rev !== revRef.current) void refresh();
+        } else if (event.kind === "extension") {
+          setExtension(event.info);
+          if (!nameRef.current.trim() && event.info.name) {
+            setName(event.info.name);
+            saveName(event.info.name);
+          }
+        } else if (event.kind === "name" && event.name !== nameRef.current.trim()) {
+          setName(event.name);
+          saveName(event.name);
+        }
+      },
+      () => nameRef.current,
+    );
+  }, [refresh]);
 
   const showToast = useCallback((next: Toast) => {
     setToast(next);
@@ -193,6 +237,7 @@ export default function CoffeeApp({
   useEffect(() => {
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (nameAnnounce.current) clearTimeout(nameAnnounce.current);
     };
   }, []);
 
@@ -441,6 +486,9 @@ export default function CoffeeApp({
   const updateName = useCallback((value: string) => {
     setName(value);
     saveName(value);
+    // a extensão deste navegador acompanha (depois que a pessoa para de digitar)
+    if (nameAnnounce.current) clearTimeout(nameAnnounce.current);
+    nameAnnounce.current = setTimeout(() => announceName(value), 900);
   }, []);
 
   const exportCsv = useCallback(() => {
@@ -694,6 +742,19 @@ export default function CoffeeApp({
             />
             {mode === null ? "conectando…" : mode === "shared" ? "compartilhado" : "só neste navegador"}
           </span>
+
+          {extension?.live && mode === "shared" ? (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-600/10 px-2.5 py-1 text-[11px] font-medium text-emerald-800"
+              title="A extensão deste navegador recebe os cafés da equipe na hora e atualiza esta página"
+            >
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+              </span>
+              ao vivo
+            </span>
+          ) : null}
 
           <button
             type="button"
@@ -1111,7 +1172,7 @@ export default function CoffeeApp({
       </div>
 
       <section className="mt-4">
-        <ExtensionCard siteUrl={siteUrl} />
+        <ExtensionCard siteUrl={siteUrl} extension={extension} />
       </section>
 
       <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
